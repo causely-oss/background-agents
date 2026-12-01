@@ -15,6 +15,12 @@ evidence cited directly in the resulting PR:
 See [`DEPLOYMENT.md`](DEPLOYMENT.md#13-verify-with-a-real-issue) for the full session
 transcript this came from.
 
+**Want the same OpenCode agent on Kubernetes instead?** The `opencode` variant of
+[`causely-background-agent`](../causely-background-agent#harness-variants) runs OpenCode as a
+[kagent](https://kagent.dev) BYO Harness on Agent Substrate: triggered by the Causely mediator or a
+kagent schedule rather than an Open-Inspect automation, with the same Causely MCP tools, a shared
+investigation prompt and skill, and observe/act policy enforced as OpenCode permission rules.
+
 **Don't have Open-Inspect running yet?** See [`DEPLOYMENT.md`](DEPLOYMENT.md) for a full,
 from-scratch walkthrough (Cloudflare, sandbox provider, GitHub App, Terraform deploy) before
 coming back here. This page assumes an existing instance and covers only the Causely-specific

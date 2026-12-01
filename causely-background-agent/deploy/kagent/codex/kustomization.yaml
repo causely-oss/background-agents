@@ -1,0 +1,16 @@
+# kagent's built-in codex Harness running the shared investigator.
+#   go test ./deploy/kagent -run TestBuiltinDeploymentPolicies -update   # after editing policy.env
+#   kubectl apply -k deploy/kagent/codex
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kagent
+resources:
+  - ../base
+  - model.yaml
+  - agent.yaml
+configMapGenerator:
+  - name: causely-investigator-codex-policy
+    files:
+      - deployment-policy.md
+generatorOptions:
+  disableNameSuffixHash: true

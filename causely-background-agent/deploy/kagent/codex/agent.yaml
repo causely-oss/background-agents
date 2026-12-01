@@ -1,0 +1,107 @@
+# The Codex variant: kagent's built-in Codex Harness (the Codex CLI in a
+# Substrate Actor, the codex-harness image of the installed kagent release).
+#
+# No code from this repository runs in it. The investigation method is the
+# shared prompt (../base/system-prompt.md); the deployment policy is
+# deployment-policy.md, rendered from policy.env by `go test` (see
+# TestBuiltinDeploymentPolicies). The prompt template concatenates the two.
+#
+# Differences from the hermes variant (README, "Harness variants"): observe
+# only, no ledger (the image has git but no gh, and no deny rules), and an
+# OpenAI model through the Responses API (model.yaml).
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: causely-codex
+  namespace: kagent
+spec:
+  # No workload.image: kagent uses the codex-harness image pinned by its
+  # release (Helm config.harnessImages.codex).
+  codex: {}
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: gs://your-snapshot-bucket/kagent/causely-codex
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: causely-investigator-codex
+  namespace: kagent
+spec:
+  description: >-
+    Investigates a Causely issue with Causely MCP and the source repository,
+    then reports the fix, remediation or no action it recommends (observe
+    only).
+  # OpenAI (apiFormat: responses) or Bedrock gpt-* models only on this harness.
+  modelConfig:
+    name: causely-openai-codex
+  systemPrompt: |
+    {{ include "prompt/system-prompt.md" }}
+
+    {{ include "policy/deployment-policy.md" }}
+  promptTemplate:
+    dataSources:
+      - name: causely-investigator-prompt
+        alias: prompt
+      - name: causely-investigator-codex-policy
+        alias: policy
+  skills:
+    # The skills image from ../../../skills.Dockerfile (`make push-skills`),
+    # pinned by digest. It must be OCI: kagent fetches skills while building
+    # the golden snapshot, which can reach only its control plane, so a git
+    # or S3 source fails there.
+    - name: causely-investigation
+      source:
+        oci: docker.io/causelyai/causely-investigator-skills@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        path: skills/causely-investigation
+  tools:
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: causely
+        # Read-only allowlist (Codex enabled_tools). Leaves out Causely's
+        # write tools (ignore_issue, set_service_tier, create/update/delete
+        # threshold configurations, snapshots, submit_feedback, ...).
+        tools:
+          - get_issues
+          - get_issue_details
+          - get_diagnoses
+          - get_diagnosis_details
+          - get_diagnosis_observable_signals
+          - get_potential_diagnoses
+          - get_signal_potential_diagnoses
+          - get_symptoms
+          - get_entities
+          - get_entity_health
+          - get_environment_health
+          - get_service_summary
+          - get_topology
+          - get_config
+          - get_events
+          - get_logs
+          - get_metrics
+          - get_label_values
+          - get_alerts
+          - get_slo
+          - get_slow_queries
+          - get_incident_impact
+          - reliability_delta
+          - rank_entities
+          - name_lookup
+          - investigate_alert
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: causely-investigator-codex
+  namespace: kagent
+spec:
+  harnessRef:
+    name: causely-codex
+  template:
+    ref:
+      name: causely-investigator-codex
+  egressPolicyRefs:
+    - name: causely-github

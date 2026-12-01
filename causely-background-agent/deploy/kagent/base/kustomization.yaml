@@ -1,0 +1,22 @@
+# Shared by every variant: the investigator's system prompt, the Causely MCP
+# server, the Anthropic ModelConfig and GitHub egress. Each variant
+# (../hermes, ../claude, ../codex, ../adk) includes this base, so applying
+# several variants applies these objects more than once, unchanged.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kagent
+resources:
+  - model-and-tools.yaml
+  - egress.yaml
+configMapGenerator:
+  # The investigation method. Hermes reads it through systemPromptFrom; the
+  # built-in harnesses include it from a prompt template, followed by their
+  # generated deployment-policy.md.
+  - name: causely-investigator-prompt
+    files:
+      - system-prompt.md
+generatorOptions:
+  # AgentTemplates refer to these ConfigMaps by name in fields kustomize does
+  # not rewrite (promptTemplate.dataSources), so keep the names stable. kagent
+  # still picks up a changed prompt: ConfigMaps are part of an Agent revision.
+  disableNameSuffixHash: true
