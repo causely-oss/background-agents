@@ -1,0 +1,77 @@
+# The opencode variant: an AgentTemplate admitted by the causely-opencode
+# Harness, and the Agent that binds them.
+#
+# The system prompt is the shared ConfigMap from ../base (system-prompt.md),
+# read through systemPromptFrom. Deployment policy (observe/act, repository,
+# namespace scope) is NOT in it: the harness appends that
+# section from Harness env at startup and enforces it with OpenCode
+# permission rules, so editing the prompt cannot turn on act mode.
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: causely-investigator-opencode
+  namespace: kagent
+spec:
+  description: >-
+    Investigates a Causely issue with Causely MCP and the source repository,
+    then reports a fix PR, an immediate remediation, or no action
+    needed.
+  modelConfig:
+    name: causely-anthropic
+  systemPromptFrom:
+    name: causely-investigator-prompt
+    key: system-prompt.md
+  tools:
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: causely
+        # Read-only allowlist. Leaves out Causely's write tools
+        # (ignore_issue, set_service_tier, create/update/delete threshold
+        # configurations, snapshots, submit_feedback, ...). OpenCode has no
+        # per-server tool list, so the harness denies the server's other
+        # tools with permission rules.
+        tools:
+          - get_issues
+          - get_issue_details
+          - get_diagnoses
+          - get_diagnosis_details
+          - get_diagnosis_observable_signals
+          - get_potential_diagnoses
+          - get_signal_potential_diagnoses
+          - get_symptoms
+          - get_entities
+          - get_entity_health
+          - get_environment_health
+          - get_service_summary
+          - get_topology
+          - get_config
+          - get_events
+          - get_logs
+          - get_metrics
+          - get_label_values
+          - get_alerts
+          - get_slo
+          - get_slow_queries
+          - get_incident_impact
+          - reliability_delta
+          - rank_entities
+          - name_lookup
+          - investigate_alert
+---
+# The Agent binds the template to the Harness and grants the egress it needs
+# beyond the model and MCP endpoints kagent opens on its own (../base/egress.yaml).
+# Sessions, the mediator destination and the ScheduledRun all target it.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: causely-investigator-opencode
+  namespace: kagent
+spec:
+  harnessRef:
+    name: causely-opencode
+  template:
+    ref:
+      name: causely-investigator-opencode
+  egressPolicyRefs:
+    - name: causely-github

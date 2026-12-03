@@ -1,0 +1,84 @@
+# The Claude variant: kagent's built-in Claude Harness (Claude Code in a
+# Substrate Actor, the claude-harness image of the installed kagent release).
+#
+# No code from this repository runs in it. The investigation method is the
+# shared prompt (../base/system-prompt.md); the deployment policy is
+# deployment-policy.md, rendered from policy.env by `go test` (see
+# TestBuiltinDeploymentPolicies). The prompt template concatenates the two.
+#
+# Differences from the hermes variant (README, "Harness variants"):
+#   - Observe only, no ledger: the image has git but no gh, and no deny rules.
+#   - Claude cannot expose a subset of an MCP server's tools, so Causely's
+#     write tools (ignore_issue, set_service_tier, threshold configurations,
+#     snapshots, submit_feedback) are visible to the model. Give the
+#     RemoteMCPServer a Causely credential with the Viewer role: those tools
+#     require Developer or Admin and then fail server-side.
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: causely-claude
+  namespace: kagent
+spec:
+  # No workload.image: kagent uses the claude-harness image pinned by its
+  # release (Helm config.harnessImages.claude).
+  claude: {}
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: gs://your-snapshot-bucket/kagent/causely-claude
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: AgentTemplate
+metadata:
+  name: causely-investigator-claude
+  namespace: kagent
+spec:
+  description: >-
+    Investigates a Causely issue with Causely MCP and the source repository,
+    then reports the fix, remediation or no action it recommends (observe
+    only).
+  # Anthropic or Bedrock only on this harness (model.yaml).
+  modelConfig:
+    name: causely-anthropic-claude
+  systemPrompt: |
+    {{ include "prompt/system-prompt.md" }}
+
+    {{ include "policy/deployment-policy.md" }}
+  promptTemplate:
+    dataSources:
+      - name: causely-investigator-prompt
+        alias: prompt
+      - name: causely-investigator-claude-policy
+        alias: policy
+  skills:
+    # The skills image from ../../../skills.Dockerfile (`make push-skills`),
+    # pinned by digest. It must be OCI: kagent fetches skills while building
+    # the golden snapshot, which can reach only its control plane, so a git
+    # or S3 source fails there.
+    - name: causely-investigation
+      source:
+        oci: docker.io/causelyai/causely-investigator-skills@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        path: skills/causely-investigation
+  tools:
+    # Whole server, on purpose: Claude ignores a tools list here (kagent
+    # reports "does not support partial tool selection" and exposes every
+    # tool anyway). See the header for how the write tools are contained.
+    - mcp:
+        server:
+          kind: RemoteMCPServer
+          name: causely
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: causely-investigator-claude
+  namespace: kagent
+spec:
+  harnessRef:
+    name: causely-claude
+  template:
+    ref:
+      name: causely-investigator-claude
+  egressPolicyRefs:
+    - name: causely-github
