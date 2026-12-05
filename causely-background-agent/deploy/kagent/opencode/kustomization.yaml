@@ -1,0 +1,11 @@
+# OpenCode (Open-Inspect's agent runtime) as a BYO Harness: this repository's
+# image (the shared Go ACP harness plus OpenCode), with deployment policy in
+# Harness env and enforced by the harness.
+#   kubectl apply -k deploy/kagent/opencode
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kagent
+resources:
+  - ../base
+  - harness.yaml
+  - agent.yaml

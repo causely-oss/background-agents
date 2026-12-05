@@ -1,0 +1,113 @@
+package acpharness
+
+import (
+	"context"
+
+	acp "github.com/coder/acp-go-sdk"
+	harnessruntime "github.com/kagent-dev/kagent/go/harness/runtime"
+	"github.com/kagent-dev/kagent/go/pkg/telemetry"
+	"github.com/kagent-dev/kagent/go/pkg/tracing"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// Tracing is kagent's. Its harness runtime (harness/runtime/a2a) opens a span
+// per A2A turn and writes the GenAI execute_tool spans, token metrics and
+// tool metrics from the events this harness reports while translating the
+// ACP stream: tool calls and results (client.go) and the turn's token usage
+// (reportTurnUsage). ACP has no per-model-call events, so the usage is
+// reported once per turn, which kagent records in its token metrics and this
+// harness also puts on the turn span.
+//
+// For a BYO Harness the controller passes the exporter settings as standard
+// OTEL_* variables, which telemetry.Init reads.
+
+// initTelemetry installs kagent's OpenTelemetry providers. Metrics are
+// deferred until the first request, as kagent's own harnesses do, because
+// every Actor restored from one Substrate snapshot would otherwise share one
+// metric identity.
+func initTelemetry(ctx context.Context, serviceName string) (*telemetry.Providers, error) {
+	return telemetry.Init(ctx, telemetry.Options{
+		Defaults:     tracing.RuntimeTelemetry{}.ResourceDefaults(serviceName),
+		DeferMetrics: true,
+	})
+}
+
+// runtimeTelemetry is the telemetry contract for kagent's runtime: the
+// compiled model, for attributing usage, and the standard GenAI content
+// capture switch (OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT).
+// kagent's runtime identity only names its own runtimes, so it is left empty.
+func runtimeTelemetry(model Model, environ []string) tracing.RuntimeTelemetry {
+	return tracing.RuntimeTelemetry{Provider: model.Provider, Model: model.Name}.WithEnvironment(environ)
+}
+
+// reportTurnUsage records one turn's token usage: as a usage-only model call
+// for kagent's token metrics, and as GenAI usage attributes on the turn span.
+func reportTurnUsage(ctx context.Context, sink harnessruntime.ModelCallSink, model Model, usage *turnUsage) {
+	if usage == nil {
+		return
+	}
+	input := usage.Input
+	cacheRead := 0
+	if usage.CacheRead != nil {
+		cacheRead = *usage.CacheRead
+		input += cacheRead
+	}
+	sink.ModelCall(harnessruntime.ModelCall{
+		Provider: model.Provider, RequestModel: model.Name,
+		InputTokens: int64(input), CacheReadTokens: int64(cacheRead), OutputTokens: int64(usage.Output),
+		UsageOnly: true,
+	})
+	attributes := []attribute.KeyValue{
+		attribute.Int("gen_ai.usage.input_tokens", input),
+		attribute.Int("gen_ai.usage.output_tokens", usage.Output),
+	}
+	if usage.CacheRead != nil {
+		attributes = append(attributes, attribute.Int("gen_ai.usage.cache_read.input_tokens", cacheRead))
+	}
+	tracing.InvocationFromContext(ctx).SetAttributes(attributes...)
+}
+
+// turnUsage is the token usage of one turn as the agent counts it: Input is
+// uncached input tokens, CacheRead the cache hits (ACP usage has no
+// cache-write count).
+type turnUsage struct {
+	Input, Output int
+	CacheRead     *int
+}
+
+// usageMeter turns the session-cumulative usage the agent returns with each
+// ACP prompt response (Hermes' agent.session_* counters; OpenCode's session
+// total) into per-turn usage. The baseline resets whenever the runner
+// reconnects, and counters that go backwards are taken as a new baseline,
+// so an agent that restarts its counters per process is handled too. A turn
+// that fails without a prompt response (for example the time limit) reports
+// nothing, and its tokens are counted in the next turn.
+type usageMeter struct {
+	last *acp.Usage
+}
+
+func (m *usageMeter) reset() { m.last = nil }
+
+func (m *usageMeter) turn(total *acp.Usage) *turnUsage {
+	if total == nil {
+		return nil
+	}
+	previous := m.last
+	current := *total
+	m.last = &current
+	if previous == nil || current.InputTokens < previous.InputTokens || current.OutputTokens < previous.OutputTokens {
+		previous = &acp.Usage{}
+	}
+	u := &turnUsage{
+		Input:  current.InputTokens - previous.InputTokens,
+		Output: current.OutputTokens - previous.OutputTokens,
+	}
+	if current.CachedReadTokens != nil {
+		read := *current.CachedReadTokens
+		if previous.CachedReadTokens != nil && *previous.CachedReadTokens <= read {
+			read -= *previous.CachedReadTokens
+		}
+		u.CacheRead = &read
+	}
+	return u
+}

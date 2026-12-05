@@ -1,0 +1,15 @@
+# kagent's built-in adk Harness running the shared investigator.
+#   go test ./deploy/kagent -run TestBuiltinDeploymentPolicies -update   # after editing policy.env
+#   kubectl apply -k deploy/kagent/adk
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kagent
+resources:
+  - ../base
+  - agent.yaml
+configMapGenerator:
+  - name: causely-investigator-adk-policy
+    files:
+      - deployment-policy.md
+generatorOptions:
+  disableNameSuffixHash: true

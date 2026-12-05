@@ -1,0 +1,17 @@
+# The Codex harness supports OpenAI only through the Responses API (or
+# Bedrock gpt-* models). The key must have access to the model, or every turn
+# fails with "Codex execution failed". Create the Secret as in ../secrets.md.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: causely-openai-codex
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: gpt-5.2-codex
+  # The egress gateway adds this key to requests to the OpenAI API; the Actor
+  # only ever sees a placeholder.
+  apiKeySecret: causely-investigator-openai
+  apiKeySecretKey: api-key
+  openAI:
+    apiFormat: responses
