@@ -35,3 +35,14 @@ spec:
     # Archive downloads and raw files gh may follow redirects to.
     - origin: https://codeload.github.com
     - origin: https://objects.githubusercontent.com
+---
+# Lets the actors export their OTLP traces and metrics to the in-cluster collector;
+# the sandbox resolves only fully qualified names, so the origin is spelled out.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: causely-otel
+  namespace: kagent
+spec:
+  destinations:
+    - origin: http://opentelemetry-collector.default.svc.cluster.local:4318

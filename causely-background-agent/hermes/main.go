@@ -34,7 +34,7 @@ func (hermes) Prepare(in acpharness.Input) (acpharness.Model, error) {
 	if err != nil {
 		return acpharness.Model{}, err
 	}
-	return acpharness.Model{Provider: cfg.Model.Provider, Name: cfg.Model.Default}, nil
+	return acpharness.Model{Provider: cfg.Model.Provider, Name: cfg.Model.Default, BaseURL: cfg.Model.BaseURL}, nil
 }
 
 // ToolCall reports the bare Hermes tool name; the redacted preview Hermes

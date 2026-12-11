@@ -53,7 +53,7 @@ func (o *openCode) Prepare(in acpharness.Input) (acpharness.Model, error) {
 		slices.SortFunc(o.servers, func(a, b string) int { return len(b) - len(a) })
 	}
 	provider, model, _ := strings.Cut(cfg.Model, "/")
-	return acpharness.Model{Provider: provider, Name: model}, nil
+	return acpharness.Model{Provider: provider, Name: model, BaseURL: cfg.Providers[provider].Settings.BaseURL}, nil
 }
 
 // ToolCall names the call after its ACP title, and passes OpenCode's raw

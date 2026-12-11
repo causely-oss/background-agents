@@ -189,7 +189,8 @@ causely-background-agent/
 
 ## Quick start
 
-Prerequisites: a cluster with kagent 1.0.1 and Agent Substrate 1.0 installed
+Prerequisites: a cluster with kagent 1.1.0 (the model endpoint span attributes need 1.1.0 or
+later; the Hermes and OpenCode harnesses are built against its SDK) and Agent Substrate 1.1 installed
 (a `WorkerPool` named `kagent-default`, a snapshot bucket), the `kagent` CLI,
 an Anthropic API key, a Causely MCP token, and a GitHub token for the one
 repository this deployment investigates.
@@ -613,8 +614,9 @@ Hermes variant:
   anyway (one per issue).
 - **Substrate's `/data` is a fresh tmpfs with a root-owned
   `/data/workspace`**, so Hermes works in `/data/work` instead.
-- **Pinned upstreams move.** kagent is pinned to v1.0.1 (as a Go
-  pseudo-version, since its Go module has no tag), Hermes to
+- **Pinned upstreams move.** kagent is pinned to the commit that v1.1.0 was tagged
+  on (as a Go pseudo-version, since its Go module has no tag), which includes kagent#4041
+  (model endpoint attributes), Hermes to
   v0.23.3; the AUXILIARY_ env-name trick, the SOUL.md path, the ACP tool
   title format and the cumulative ACP usage depend on Hermes internals and
   should be re-checked on upgrade.
