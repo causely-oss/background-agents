@@ -3,6 +3,7 @@ package acpharness
 import (
 	"context"
 	"testing"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	harnessruntime "github.com/kagent-dev/kagent/go/harness/runtime"
@@ -110,5 +111,70 @@ func TestUsageMeterTurnsSessionTotalsIntoTurnUsage(t *testing.T) {
 	u = m.turn(&acp.Usage{InputTokens: 5, OutputTokens: 1})
 	if u.Input != 5 || u.Output != 1 {
 		t.Fatalf("after drop = %+v", u)
+	}
+}
+
+// A turn is reported as one model request per agent step: the request that
+// produced a batch of (parallel) tool calls, then the request after the last
+// result, then the final answer. Steps carry no tokens; the turn's usage is
+// reported separately.
+func TestStepTrackerReportsModelRequests(t *testing.T) {
+	t.Parallel()
+	sink := &recordingSink{}
+	client := newACPClient(testBackend{})
+	client.steps.model = Model{Provider: "openai", Name: "gpt-5-mini"}
+	client.setSink(sink)
+	ctx := context.Background()
+	update := func(n acp.SessionNotification) {
+		t.Helper()
+		if err := client.SessionUpdate(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	update(toolCall("a", "terminal", nil)) // request 1 ends with two parallel calls
+	update(toolCall("b", "terminal", nil))
+	if len(sink.models) != 1 || sink.models[0].StopReason != "tool_call" {
+		t.Fatalf("after the first calls: %+v", sink.models)
+	}
+	update(toolDone("a", acp.ToolCallStatusCompleted, "ok"))
+	if len(sink.models) != 1 {
+		t.Fatalf("a request must not start before the last result: %+v", sink.models)
+	}
+	update(toolDone("b", acp.ToolCallStatusCompleted, "ok"))
+	update(toolCall("c", "terminal", nil)) // request 2
+	update(toolDone("c", acp.ToolCallStatusCompleted, "ok"))
+	client.finishTurn(nil) // request 3: the answer
+
+	var reasons []string
+	for _, m := range sink.models {
+		reasons = append(reasons, m.StopReason)
+		if m.UsageOnly || m.Provider != "openai" || m.RequestModel != "gpt-5-mini" || m.Start.IsZero() || m.End.Before(m.Start) {
+			t.Fatalf("model call = %+v", m)
+		}
+		if m.InputTokens != 0 || m.OutputTokens != 0 {
+			t.Fatalf("steps must not carry tokens: %+v", m)
+		}
+	}
+	want := []string{"tool_call", "tool_call", "stop"}
+	if len(reasons) != len(want) || reasons[0] != want[0] || reasons[1] != want[1] || reasons[2] != want[2] {
+		t.Fatalf("finish reasons = %v, want %v", reasons, want)
+	}
+}
+
+func TestStepTrackerMarksFailedTurn(t *testing.T) {
+	t.Parallel()
+	sink := &recordingSink{}
+	client := newACPClient(testBackend{})
+	client.setSink(sink)
+	client.finishTurn(context.DeadlineExceeded)
+	if len(sink.models) != 1 || sink.models[0].StopReason != "error" || sink.models[0].ErrorType == "" {
+		t.Fatalf("failed turn = %+v", sink.models)
+	}
+	// A result for a call the tracker never saw must not start a request.
+	client.steps.toolResult(time.Now(), "unknown")
+	client.finishTurn(nil)
+	if len(sink.models) != 1 {
+		t.Fatalf("unexpected extra request: %+v", sink.models)
 	}
 }
