@@ -16,7 +16,6 @@ import (
 	"github.com/kagent-dev/kagent/go/api/scheduledrun"
 	"github.com/kagent-dev/kagent/go/api/v1alpha3"
 	"google.golang.org/protobuf/encoding/protojson"
-	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 )
 
@@ -168,8 +167,9 @@ func TestKagentBase(t *testing.T) {
 	if len(objs.mcpServers) != 1 || objs.mcpServers[0].Name != "causely" {
 		t.Fatalf("base must define the causely RemoteMCPServer, got %d servers", len(objs.mcpServers))
 	}
-	if len(objs.egressPolicies) != 1 || objs.egressPolicies[0].Name != "causely-github" {
-		t.Fatal("base must define the causely-github EgressPolicy")
+	if len(objs.egressPolicies) != 2 ||
+		objs.egressPolicies[0].Name != "causely-github" || objs.egressPolicies[1].Name != "causely-otel" {
+		t.Fatal("base must define the causely-github and causely-otel EgressPolicies")
 	}
 	if len(objs.modelConfigs) != 1 || objs.modelConfigs[0].Name != "causely-anthropic" {
 		t.Fatal("base must define the causely-anthropic ModelConfig")
@@ -244,7 +244,7 @@ func TestKagentBYOVariants(t *testing.T) {
 				agent.Spec.Template.Ref.Name != template.Name {
 				t.Fatalf("Agent must bind %s to %s: %+v", v.template, v.harness, agent.Spec)
 			}
-			if !slices.ContainsFunc(agent.Spec.EgressPolicyRefs, func(r corev1.LocalObjectReference) bool { return r.Name == "causely-github" }) {
+			if !slices.ContainsFunc(agent.Spec.EgressPolicyRefs, func(r v1alpha3.EgressPolicyReference) bool { return r.Name == "causely-github" }) {
 				t.Fatal("the Agent needs the causely-github EgressPolicy")
 			}
 		})
@@ -373,7 +373,7 @@ func TestKagentBuiltinVariants(t *testing.T) {
 			if agent.Name != name || agent.Spec.HarnessRef.Name != harness.Name || agent.Spec.Template.Ref == nil || agent.Spec.Template.Ref.Name != template.Name {
 				t.Fatalf("Agent must bind %s to %s: %+v", name, harness.Name, agent.Spec)
 			}
-			if !slices.ContainsFunc(agent.Spec.EgressPolicyRefs, func(r corev1.LocalObjectReference) bool { return r.Name == "causely-github" }) {
+			if !slices.ContainsFunc(agent.Spec.EgressPolicyRefs, func(r v1alpha3.EgressPolicyReference) bool { return r.Name == "causely-github" }) {
 				t.Fatal("the Agent needs the causely-github EgressPolicy to clone the repository")
 			}
 		})

@@ -8,7 +8,7 @@ metadata:
   namespace: kagent
 spec:
   provider: OpenAI
-  model: gpt-5.2-codex
+  model: gpt-5.3-codex
   # The egress gateway adds this key to requests to the OpenAI API; the Actor
   # only ever sees a placeholder.
   apiKeySecret: causely-investigator-openai

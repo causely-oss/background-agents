@@ -2,6 +2,7 @@ package acpharness
 
 import (
 	"context"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	harnessruntime "github.com/kagent-dev/kagent/go/harness/runtime"
@@ -14,9 +15,10 @@ import (
 // per A2A turn and writes the GenAI execute_tool spans, token metrics and
 // tool metrics from the events this harness reports while translating the
 // ACP stream: tool calls and results (client.go) and the turn's token usage
-// (reportTurnUsage). ACP has no per-model-call events, so the usage is
-// reported once per turn, which kagent records in its token metrics and this
-// harness also puts on the turn span.
+// (reportTurnUsage). ACP has no per-model-call events, so the model requests
+// are reconstructed as chat spans from the tool-call boundaries (stepTracker)
+// and the usage is reported once per turn, which kagent records in its token
+// metrics and this harness also puts on the turn span.
 //
 // For a BYO Harness the controller passes the exporter settings as standard
 // OTEL_* variables, which telemetry.Init reads.
@@ -110,4 +112,72 @@ func (m *usageMeter) turn(total *acp.Usage) *turnUsage {
 		u.CacheRead = &read
 	}
 	return u
+}
+
+// stepTracker reports the turn's model requests as GenAI chat spans.
+//
+// ACP reports no model requests, only the tool calls the agent makes between
+// them, so the requests are reconstructed from those: an agent loop is one
+// model request, then its tool calls (in parallel when it asks for several),
+// then the next request once the last result is in. A step therefore runs from
+// the turn start, or from the last tool result, to the first tool call that
+// follows (finish reason "tool_call"), and the last step runs to the end of the
+// turn (finish reason "stop"). The times are the agent's own work as the
+// client observes it, including its time between requests, not the provider's
+// latency.
+//
+// The steps carry no token counts. ACP reports usage only as a session total
+// with the prompt response, so reportTurnUsage records it once per turn,
+// separately, and the tokens are not counted twice.
+type stepTracker struct {
+	model Model
+	// open is true while a model request is in flight: from the turn start or
+	// the last tool result to the first tool call that follows.
+	open    bool
+	start   time.Time
+	pending map[string]bool
+}
+
+func (s *stepTracker) begin(now time.Time) {
+	s.open, s.start, s.pending = true, now, map[string]bool{}
+}
+
+func (s *stepTracker) emit(sink harnessruntime.ModelCallSink, end time.Time, reason, errorType string) {
+	sink.ModelCall(harnessruntime.ModelCall{
+		Provider: s.model.Provider, RequestModel: s.model.Name,
+		StopReason: reason, ErrorType: errorType,
+		Start: s.start, End: end,
+	})
+	s.open = false
+}
+
+func (s *stepTracker) toolCall(sink harnessruntime.ModelCallSink, now time.Time, id string) {
+	if s.pending == nil {
+		return
+	}
+	if s.open {
+		s.emit(sink, now, "tool_call", "")
+	}
+	s.pending[id] = true
+}
+
+func (s *stepTracker) toolResult(now time.Time, id string) {
+	if !s.pending[id] {
+		return
+	}
+	delete(s.pending, id)
+	if len(s.pending) == 0 {
+		s.open, s.start = true, now
+	}
+}
+
+func (s *stepTracker) finish(sink harnessruntime.ModelCallSink, now time.Time, err error) {
+	if !s.open {
+		return
+	}
+	reason, errorType := "stop", ""
+	if err != nil {
+		reason, errorType = "error", "error"
+	}
+	s.emit(sink, now, reason, errorType)
 }

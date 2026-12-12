@@ -4,10 +4,20 @@ import "testing"
 
 func TestDecodeRejectsBadConfig(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{`{"agent":{"model":`, `{"agent":{"unknown_field":1}}`, `{"runtime":{}}`} {
+	for _, raw := range []string{`{"agent":{"model":`, `{"runtime":{}}`} {
 		if _, err := DecodeAgentConfig([]byte(raw)); err == nil {
 			t.Fatalf("%s: expected decode error", raw)
 		}
+	}
+}
+
+// kagent adds fields to the bootstrap config between releases (1.1.0-alpha1
+// added agent.name), so the harness must tolerate fields its SDK does not
+// know instead of crashing the golden build.
+func TestDecodeIgnoresUnknownFields(t *testing.T) {
+	t.Parallel()
+	if _, err := DecodeAgentConfig([]byte(`{"agent":{"unknown_field":1}}`)); err != nil {
+		t.Fatalf("unknown field: %v", err)
 	}
 }
 
