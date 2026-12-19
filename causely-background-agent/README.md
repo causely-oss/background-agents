@@ -296,7 +296,12 @@ ISSUE: <Causely issue ID>
 ENTITY: <entity name> (<namespace>)
 ACTION_TAKEN: <PR URL | command run | ledger issue URL | none>
 SUMMARY: <one or two sentences>
+READ_STATUS: ok | partial | not_found | error | skipped
+CONFIRMS_CAUSELY: yes | no | partial | not_checked
 ```
+
+The last two lines say how much of Causely's data the agent could read and
+whether its checks bore out Causely's diagnosis.
 
 ### The ledger
 
@@ -304,9 +309,11 @@ Actors are ephemeral and the mediator can notify several times about one
 issue (detection, identity change, re-detection), so "already investigated"
 has to live outside the Actor. It lives in GitHub, next to the PRs it
 deduplicates: one issue per Causely issue in `CAUSELY_GITHUB_REPO`, labeled
-`causely-investigation`, body containing `causely-issue: <id>`, one comment
-per claim and per outcome. People can read it, close it, or re-trigger with
-`force`. Lookups use the REST list endpoint rather than search, which lags new
+`causely-investigation`, body containing `causely-issue: <id>` plus the
+`root-entity:` and `diagnosis:` of the issue when it was claimed, one comment
+per claim and per outcome. A new issue whose root entity and diagnosis match
+a recent entry is skipped as covered by it. People can read it, close it, or
+re-trigger with `force`. Lookups use the REST list endpoint rather than search, which lags new
 issues. Set `CAUSELY_LEDGER=off` to disable it (no dedup; observe mode then
 makes no GitHub writes at all).
 
