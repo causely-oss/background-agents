@@ -89,6 +89,10 @@ type Input struct {
 type Model struct {
 	Provider string // GenAI provider name, e.g. "anthropic", "openai"
 	Name     string
+	// BaseURL is the ModelConfig's base URL, or "" for the provider's public
+	// endpoint. It only names the endpoint on telemetry; the backend reads its
+	// own copy.
+	BaseURL string
 }
 
 // Layout says where on disk the agent keeps its state.

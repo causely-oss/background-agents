@@ -73,6 +73,7 @@ func (r *runner) Run(ctx context.Context, turn harnessruntime.Turn, sink harness
 	r.client.setSink(sink)
 	defer r.client.setSink(nil)
 	response, err := r.prompt(ctx, turn.Prompt)
+	r.client.finishTurn(err)
 	reportTurnUsage(ctx, sink, r.model, r.usage.turn(response.Usage))
 	return harnessruntime.Outcome{}, err
 }
@@ -137,6 +138,7 @@ func (r *runner) ensureConnected(ctx context.Context, continuationID string) err
 	}
 
 	client := newACPClient(r.backend)
+	client.steps.model = r.model
 	connection := acp.NewClientSideConnection(client, stdin, stdout)
 	connection.SetLogger(r.logger)
 	if _, err := connection.Initialize(ctx, acp.InitializeRequest{
