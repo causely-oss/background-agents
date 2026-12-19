@@ -22,6 +22,19 @@ named below without a prefix; your runtime may show them as
 Below, `REPO` is the repository from the deployment policy and `ID` is the
 Causely issue ID.
 
+Order of operations for one issue (the system prompt's "Per-issue
+procedure" has the same order). The cheap checks come first so a duplicate or
+stale issue costs almost nothing:
+
+1. Scope check, from the notification if it has the namespace (section 1,
+   last paragraph).
+2. Ledger lookup (section 0, "Look up").
+3. `get_issue_details` and its `state` check (section 1). Then the
+   same-origin check against the ledger list you already fetched (section 0).
+4. Claim the issue in the ledger (section 0).
+5. Investigate (sections 1 to 3), then finish (section 4) and record the
+   outcome (section 0).
+
 ## 0. Ledger (when the deployment policy has one)
 
 The ledger is one GitHub issue per Causely issue in `REPO`, labeled
@@ -36,7 +49,7 @@ check every candidate at once:
 
 ```bash
 gh api "repos/REPO/issues?labels=causely-investigation&state=all&sort=updated&direction=desc&per_page=100" \
-  --jq '.[] | {number, state, updated_at, html_url, id_line: (.body | capture("causely-issue: (?<id>\\S+)").id)}'
+  --jq '.[] | {number, state, updated_at, html_url, id_line: (.body | capture("causely-issue: (?<id>\\S+)").id), root: ((.body | capture("root-entity: (?<r>\\S+)")? // {}) | .r), diagnosis: ((.body | capture("diagnosis: (?<d>.+)")? // {}) | .d)}'
 gh pr list --repo REPO --state open --json number,url,headRefName,body \
   --jq '.[] | select(.headRefName | startswith("causely/")) | {number, url, headRefName}'
 ```
@@ -46,14 +59,24 @@ within the dedup window, or when an open PR's branch starts with
 `causely/ID` or its body contains `causely-issue: ID`. A message containing
 the word `force` overrides this. Do not comment when you skip.
 
+**Same origin.** The ledger keys on the issue ID, but Causely can raise
+several issues for one incident. Once `get_issue_details` has returned
+(section 1), compare its `root_entity_id` and primary diagnosis name with the
+`root` and `diagnosis` fields of the list above (`root` and `diagnosis` are
+null on entries written before these lines existed, so they never match).
+When an entry other than this issue's own has the same `root` and the same
+`diagnosis` and its `updated_at` is within the dedup window, skip this issue
+as `already_handled` and cite that ledger entry as covering it ("same root
+entity and diagnosis"). Do not comment on it. `force` overrides this too.
+
 **Claim** before the deep investigation (right after the "still active"
-check), so a parallel run sees it:
+check and the same-origin check), so a parallel run sees it:
 
 ```bash
 gh label create causely-investigation --repo REPO --color 5319e7 \
   --description "Causely investigator ledger" 2>/dev/null || true
 # only if no ledger issue exists yet:
-printf 'causely-issue: %s\n\nEntity: %s\nCausely: %s\n' "ID" "<entity> (<namespace>)" "<link>" > /tmp/ledger.md
+printf 'causely-issue: %s\nroot-entity: %s\ndiagnosis: %s\n\nEntity: %s\nCausely: %s\n' "ID" "<root_entity_id>" "<primary diagnosis name>" "<entity> (<namespace>)" "<link>" > /tmp/ledger.md
 gh issue create --repo REPO --label causely-investigation \
   --title "Causely issue ID: <issue name>" --body-file /tmp/ledger.md
 gh issue comment <number> --repo REPO \
@@ -88,6 +111,15 @@ explanation of it, which changes as signals change.
 - `description` is pre-synthesised evidence. Call `get_logs(diagnosis_id=)`
   only when the description is generic and the diagnosis has
   `has_stored_logs=true`.
+- `get_entity_health(entity_id=<root_entity_id>, lookback_hours=<hours since
+  started_at, rounded up, min 1>)`: the root entity's own state. Read
+  `status`, `current_status.active_symptoms` and `related_symptoms`, `slos`,
+  and for a Service `service_details` (upstream and downstream dependencies
+  with their entity IDs, slow queries, `configuration_changes`). A section
+  that could not be fetched is null and named in `unavailable`: say in the
+  report that the Causely read was partial and which section was missing. Its
+  `events` and `logs` cover only a short recent window, so treat them as
+  hints and use `get_events` and `get_logs` for the incident window.
 - `get_incident_impact(diagnosis_id=)`: the responsible team and the
   impacted customers and products, for the report.
 - `get_diagnoses` only to filter (by symptom, name or entity type) or to
@@ -97,10 +129,13 @@ explanation of it, which changes as signals change.
   for the entity, active and causality-only) and
   `get_signal_potential_diagnoses(entity_id=, signal_name=)` (which
   diagnoses could explain a signal). They are not `get_diagnoses` and
-  `get_symptoms`, which return what was observed.
-- Resolve names with `name_lookup(name_mention=)`, narrowing with
-  `name_mention_type` (`Entity`, `Namespace`, `Cluster`, `Diagnosis`), and
-  take signal names from its results, not from display text.
+  `get_symptoms`, which return what was observed. Report a candidate with no
+  active signals as "no supporting signals", never as "ruled out".
+- Every entity you need already has an ID in the issue's data
+  (`root_entity_id`, `entity_causal_chain`, `impact_service_graph`) or in
+  `service_details`. Use those IDs directly; do not call `name_lookup` to find
+  an entity. Use `name_lookup` only to get an exact signal or symptom name
+  for `get_symptoms(symptom_name=)`, from its results, not from display text.
 
 Your runtime may show these tools with a prefix (`mcp__causely__…`,
 `causely_…`) or load them on demand through its tool search; ask it for them
@@ -116,13 +151,13 @@ is what Causely last observed, not proof of what is deployed right now.
 
 | Question | Use |
 |---|---|
-| Pod, node or container health | `name_lookup` then `get_entity_health(entity_id=)` |
+| Pod, node or container health | `get_entity_health(entity_id=)`, with the ID from the causal chain or `service_details` |
 | Why did a pod restart: OOMKill, CrashLoopBackOff, eviction | `get_events(entity_id=, severity_filter=WARNING)` |
 | Resource limits, HPA and other config | `get_config(entity_id=, name_contains=)` |
 | CPU, memory, network, latency, error rate | `get_metrics(entity_ids=, metrics=)` |
 | Running logs of an entity | `get_logs(entity_id=, severity_filter=, message_contains=)` |
 | Namespace sweep | `get_environment_health(namespaces=)` |
-| What changed: a deploy, image or config change | `get_symptoms(symptom_name="VersionChanged", entity_types=["ComputeSpec"])`, not `get_events`, which does not cover deployments |
+| What changed: a deploy, image or config change | `configuration_changes` in the root entity's `get_entity_health` first. If it is empty and a deploy is suspected, `get_symptoms(symptom_name="VersionChanged", entity_types=["ComputeSpec"])`, not `get_events`, which does not cover deployments |
 | Did a deploy cause this | `reliability_delta(service=)`: a REGRESSION needs a new Critical or High diagnosis after the release; metric shifts alone give at most a WARNING |
 
 - `get_symptoms` takes `lookback_hours` as an interval-overlap filter. For a
@@ -133,6 +168,26 @@ is what Causely last observed, not proof of what is deployed right now.
 - When a conclusion depends on state you cannot see (a rollout in progress,
   a config changed since Causely indexed it, why a pod was unschedulable),
   report it as unconfirmed and name the check a human can run.
+
+Keep every call narrow. This is what stops an investigation from reading half
+of Causely:
+
+- Start from the root entity (`root_entity_id`). If it is not the entity the
+  issue names, investigate the root first. Do not investigate each service in
+  `impact_service_graph`; it is the blast radius for the report, not a list of
+  things to check.
+- Set the window to the incident, not the default: `lookback_hours` is the
+  hours since `started_at`, rounded up (minimum 1), on `get_entity_health`,
+  `get_events`, `get_logs`, `get_metrics` and `get_symptoms`.
+- Pass an entity or diagnosis ID to `get_diagnoses`, `get_symptoms`,
+  `get_events` and `get_logs`. Do not call them unfiltered. The sweep's
+  `get_issues` (section 5) is the one deliberately broad call.
+- Go at most one dependency hop: at most one more `get_entity_health`, on a
+  degraded dependency from `service_details`.
+- Stop once what you checked confirms or refutes Causely's cause. Do not
+  survey the rest of the stack.
+- If a Causely call fails, say so in the report, record `READ_STATUS:
+  partial` (or `error`), and carry on with what you have.
 
 ## 3. Read the code
 
@@ -239,7 +294,19 @@ ISSUE: <Causely issue ID>
 ENTITY: <entity name> (<namespace>)
 ACTION_TAKEN: <PR URL | command you ran | ledger issue URL | none>
 SUMMARY: <one or two sentences>
+READ_STATUS: ok | partial | not_found | error | skipped
+CONFIRMS_CAUSELY: yes | no | partial | not_checked
 ```
+
+`READ_STATUS` says how much of what Causely knows you could read: `partial`
+when a call failed or `get_entity_health` listed `unavailable` sections (name
+them in the explanation), `not_found` when Causely no longer has the issue,
+`error` when the Causely reads failed altogether, and `skipped` when you
+never read the issue (`out_of_scope`, or `already_handled` from the ledger
+lookup). `CONFIRMS_CAUSELY` says whether the checks you made bore out
+Causely's diagnosis (`yes`), contradicted it (`no`), or did so in part
+(`partial`); use `not_checked` when you did not check it. These two lines come
+last so a caller that reads only the first five still works.
 
 ### Sweep
 

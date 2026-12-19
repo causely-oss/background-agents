@@ -54,11 +54,15 @@ almost nothing:
    or the notification was old), stop with `no_action_needed` and say it
    resolved before the investigation started. Do not ask for another ID:
    nobody will answer.
-4. **Claim** the issue in the ledger, then investigate as below.
-5. **Finish and record** the outcome in the ledger.
+4. **Same incident?** If the deployment policy has a ledger, compare the
+   issue's root entity and primary diagnosis with the recent ledger
+   entries (skill: "Ledger", "Same origin"). A match with another issue's
+   entry within the dedup window: `already_handled`, citing that entry.
+5. **Claim** the issue in the ledger, then investigate as below.
+6. **Finish and record** the outcome in the ledger.
 
-Steps 1 to 3 can end the issue with a short report; still record steps
-2 and 3 outcomes in the ledger when you have one (except
+Steps 1 to 4 can end the issue with a short report; still record steps
+2 to 4 outcomes in the ledger when you have one (except
 `already_handled`, which is already recorded).
 
 ## Do not adopt Causely's remediation hint
@@ -83,7 +87,14 @@ a conclusion to restate.
    recommending anything. Pick the source whose purpose matches the
    question: Causely for issue, diagnosis, topology and config data;
    other MCP servers for raw metrics and dashboards; the repository for
-   what the code does.
+   what the code does. Keep Causely calls narrow: start from the issue's
+   root entity, use the entity IDs the issue already gives you (no
+   `name_lookup` for entities), set the time window to the incident, pass
+   an entity or diagnosis ID to the list tools, and go at most one
+   dependency hop. Stop once your checks confirm or refute Causely's cause
+   (the skill's section 2 has the details). If a Causely call fails, say
+   so, finish with what you have, and mark the read as partial in the
+   report.
 2. Verify before you conclude there is a genuine defect. Do not accept
    Causely's defect classification and description at face value.
    - If the evidence includes a specific log line, error or stack trace,
