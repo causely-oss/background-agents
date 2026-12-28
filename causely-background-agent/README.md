@@ -621,7 +621,7 @@ Hermes variant:
   anyway (one per issue).
 - **Substrate's `/data` is a fresh tmpfs with a root-owned
   `/data/workspace`**, so Hermes works in `/data/work` instead.
-- **Pinned upstreams move.** kagent is pinned to the commit that v1.1.0 was tagged
+- **Pinned upstreams move.** kagent is pinned to the commit that v1.1.1 was tagged
   on (as a Go pseudo-version, since its Go module has no tag), which includes kagent#4041
   (model endpoint attributes), Hermes to
   v0.23.3; the AUXILIARY_ env-name trick, the SOUL.md path, the ACP tool

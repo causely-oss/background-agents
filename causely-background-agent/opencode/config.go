@@ -68,6 +68,10 @@ type openCodeProviderSettings struct {
 	// ModelConfig's key.
 	APIKey  string `json:"apiKey"`
 	BaseURL string `json:"baseURL,omitempty"`
+	// Transport is "http" for OpenAI: OpenCode otherwise streams the
+	// Responses API over a WebSocket, which stalls behind Substrate's egress
+	// gateway.
+	Transport string `json:"transport,omitempty"`
 }
 
 type openCodeMCP struct {
@@ -193,7 +197,7 @@ func mapModel(model *configv1.ADKModelConfig, env acpharness.RuntimeEnv, output 
 			return fmt.Errorf("OPENAI_API_KEY is not set; set apiKeySecret on the OpenAI ModelConfig")
 		}
 		setProvider(output, "openai", name, openCodeProviderSettings{
-			APIKey: "{env:OPENAI_API_KEY}", BaseURL: model.GetOpenai().GetBaseUrl(),
+			APIKey: "{env:OPENAI_API_KEY}", BaseURL: model.GetOpenai().GetBaseUrl(), Transport: "http",
 		})
 		return nil
 	default:
