@@ -151,7 +151,8 @@ func TestMapModelErrors(t *testing.T) {
 	var out openCodeConfig
 	openai := &configv1.ADKModelConfig{Model: "gpt-5", Provider: &configv1.ADKModelConfig_Openai{Openai: &configv1.ADKOpenAI{BaseUrl: "https://proxy/v1"}}}
 	if err := mapModel(openai, acpharness.RuntimeEnv{OpenAIKey: true}, &out); err != nil || out.Model != "openai/gpt-5" ||
-		out.Providers["openai"].Settings.BaseURL != "https://proxy/v1" {
+		out.Providers["openai"].Settings.BaseURL != "https://proxy/v1" ||
+		out.Providers["openai"].Settings.Transport != "http" {
 		t.Fatalf("openai: %+v %v", out, err)
 	}
 }

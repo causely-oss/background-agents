@@ -159,8 +159,8 @@ github.com/jinzhu/inflection v1.0.0 h1:K317FqzuhWc8YvSVlFMCCUb36O/S9MCKRDI7QkRKD
 github.com/jinzhu/inflection v1.0.0/go.mod h1:h+uFLlag+Qp1Va5pdKtLDYj+kHp5pxUVkryuEj+Srlc=
 github.com/jinzhu/now v1.1.5 h1:/o9tlHleP7gOFmsnYNz3RGnqzefHA47wQpKrrdTIwXQ=
 github.com/jinzhu/now v1.1.5/go.mod h1:d3SSVoowX0Lcu0IBviAWJpolVfI5UJVZZ7cO71lE/z8=
-github.com/kagent-dev/kagent/go v0.0.0-20261218142246-52af2d351378 h1:ePcZNsf1IWX1ThJsJ9FTbhxYiJq/mtLJ396epTfs7uE=
-github.com/kagent-dev/kagent/go v0.0.0-20261218142246-52af2d351378/go.mod h1:opq2eggZGIRlLMinSNeb6KJ2zFYueS1My+e7gibMPTg=
+github.com/kagent-dev/kagent/go v0.0.0-20261223140124-1728858c3b60 h1:BBSCiNpfJ5SuydH+YkDVDZTHjQdwPW6VRcMbmPyPlVQ=
+github.com/kagent-dev/kagent/go v0.0.0-20261223140124-1728858c3b60/go.mod h1:opq2eggZGIRlLMinSNeb6KJ2zFYueS1My+e7gibMPTg=
 github.com/kagent-dev/substrate v1.1.0 h1:XXT9LrchSQCvUV7KkgYkdy2UqQZG8apQ6t7H1y8jmSI=
 github.com/kagent-dev/substrate v1.1.0/go.mod h1:8H4G+Jqg4wfzz9IbtaW247x84sRlDE860FkPTP5l+0s=
 github.com/keybase/go-keychain v0.0.1 h1:way+bWYa6lDppZoZcgMbYsvC7GxljxrskdNInRtuthU=

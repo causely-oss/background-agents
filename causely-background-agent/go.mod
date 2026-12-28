@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/a2aproject/a2a-go/v2 v2.9.1-0.20261201104143-51ce24fbaeea
 	github.com/coder/acp-go-sdk v0.13.5
-	github.com/kagent-dev/kagent/go v0.0.0-20261218142246-52af2d351378
+	github.com/kagent-dev/kagent/go v0.0.0-20261223140124-1728858c3b60
 	go.opentelemetry.io/otel v1.48.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
